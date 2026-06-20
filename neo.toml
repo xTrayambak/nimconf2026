@@ -1,0 +1,15 @@
+[package]
+name = "nimconf2026"
+description = "My presentation slides for NimConf 2026"
+version = "0.1.0"
+license = ""
+kind = "Binary"
+backend = "C"
+binaries = ["nimconf2026"]
+
+[toolchain]
+version = "2.2.0"
+
+[dependencies]
+nimiSlides = "== 0.2.6"
+nimib = "== 0.3.12"

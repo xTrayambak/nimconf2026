@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta content="text/html; charset=utf-8" http-equiv="content-type">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/reveal.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/theme/black.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/plugin/highlight/monokai.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  </head>
+  <body>
+  <div class="reveal">
+    <div class="slides">
+      <section data-nimib-slide-number="1" >
+      <h2 class="r-fit-text"> <p>Nim for Desktop Linux</p> </h2>
+      <p>Trayambak Rai — xTrayambak</p>
+      </section>
+      <section data-nimib-slide-number="2" >
+      <section data-nimib-slide-number="3" >
+      <h2 class="r-fit-text"> <p>Why?</p> </h2>
+      <p>To cut to the chase, Nim's ecosystem for Wayland and the modern Linux ecosystem has been spotty at best.</p>
+      </section>
+      <section data-nimib-slide-number="4" >
+      <p>Nim has on-par X11 clients support with various packages, but the same cannot be said for Wayland, atleast not before what we'll be discussing.</p>
+      <p>For writing Wayland clients in Nim, the only viable option thus far has been to use a C/C++ framework that handled talking to the compositor (like Qt or GTK).</p>
+      <p>That obviously came with its own problems, especially for apps that wish to be lightweight and don't want to pull an entire monolithic framework along with them.</p>
+      </section>
+      <section data-nimib-slide-number="5" >
+      <p>Another solution was to use something like GLFW or SDL 3, which natively support Wayland backends.</p>
+      <p>But again, these libraries are written in C. They were never meant to feel like idiomatic Nim libraries. As a result, using either feels incredibly clunky and foreign with Nim. Aggressive amounts of wrapping and abstraction could probably alleviate some of this, but I reckoned that there was a better path.</p>
+      </section>
+      <section data-nimib-slide-number="6" >
+      <h2 class="r-fit-text"> <p>Writing a decent Nim Wayland ecosystem, for dummies.</p> </h2>
+      <p>At its heart, Wayland is a wire protocol for transferring data between clients and the compositor. A client is not to be conflated with a window! A client can own multiple windows (or in this case, XDG surfaces).</p>
+      <p>Unlike X11, there is no display server. The compositor acts like your display server, and you issue requests to it and it also gives back data to you over the connection that you establish with it.</p>
+      </section>
+      <section data-nimib-slide-number="7" >
+      <p>As such, the first objective to writing a Wayland-compatible windowing library is to get access to libwayland in Nim. This library is split into the client portion for clients, and the server portion for compositors.</p>
+      </section>
+      <section data-nimib-slide-number="8" >
+      <h2 class="r-fit-text"> <p>nayland</p> </h2>
+      <p>Nayland is a project that provides high-level, ORC-integrated wrappers for low-level C libwayland primitives, as well as different Wayland protocols' client-side code.</p>
+      </section>
+      <section data-nimib-slide-number="9" >
+      <p>It is the core of this project. Its primary and exclusive job is to take the C-isms of libwayland, and to wrap them in a more Nim-ic fashion.</p>
+      </section>
+      <section data-nimib-slide-number="10" >
+      <div>
+      <div>
+      <figure>
+<img src="assets/libwayland-nim.jpg" alt="">
+<figcaption></figcaption>
+</figure>
+      </div>
+      </div>
+      <p>For context, I can't even fit all the C-equivalent code for the above lines here. It's a huge web of handling events that ultimately lead to the registry being populated. Only then can you check if the interface is available!</p>
+      </section>
+      <section data-nimib-slide-number="11" >
+      <h2 class="r-fit-text"> <p>Are we Wayland yet?</p> </h2>
+      <p>So far, Nayland provides high-level wrappers for the following protocols</p>
+      <p>• Wayland Core (required to even talk to the compositor!)</p>
+      <p>• XDG Shell (required to create windows!)</p>
+      <p>• Fractional Scale (sharp rendering on different outputs)</p>
+      </section>
+      <section data-nimib-slide-number="12" >
+      <p>• XDG Decoration (server-side window decoration)</p>
+      <p>• System Bell (foreground sounds)</p>
+      <p>• Idle Inhibit (preventing the user's session from going into sleep from idling)</p>
+      <p>• Layer Shell (creating desktop widgets like status bars, application launchers, etc.)</p>
+      </section>
+      <section data-nimib-slide-number="13" >
+      <p>• Cursor Shape (changing the cursor's icon, like loading/default/pointer, etc.)</p>
+      <p>• Tablet (interacting with the user's tablet devices)</p>
+      <p>• Presentation Time (if your app shows videos, this helps ensure the audio does not desynchronize from the video)</p>
+      </section>
+      <section data-nimib-slide-number="14" >
+      <p>• Content Type Hints (letting the compositor apply optimizations to either save battery life or maximize performance depending on what your app does)</p>
+      <p>• Tearing Control (disabling V-Sync for your app's rendering for low-latency rendering)</p>
+      <p>• Linux DMA-BUF (interacting with VRAM directly, allowing for hardware-accelerated video recorders and more)</p>
+      <p>• KWin Blur (miscellaneous KDE protocol for blurring surfaces)</p>
+      </section>
+      <section data-nimib-slide-number="15" >
+      <h2 class="r-fit-text"> <p>wrapgen</p> </h2>
+      <p>wrapgen has played a crucial role in Nayland's ability to have high-level wrappers for so many protocols.</p>
+      </section>
+      <section data-nimib-slide-number="16" >
+      <p>It's a tool written in Nim (duh!) that parses protocol XML files and generates client-side protocol wrappers that are fully integrated with ORC when required, and also automatically wrap low-level libwayland objects into high-level refcounted types. It's like our very own little wayland-scanner.</p>
+      <p>It's not fully automated, but it's ~95% of the way there. The only part requiring human intervention is resolving imports, but that's it. It's some 680 odd lines of Nim, but it's generated thousands of lines of code for Nayland, that would've taken weeks to write by hand otherwise, if not more.</p>
+      </section>
+      <section data-nimib-slide-number="17" >
+      <h2 class="r-fit-text"> <p>But...</p> </h2>
+      <p>A Wayland client library isn't enough to write programs for Wayland intuitively.</p>
+      </section>
+      <section data-nimib-slide-number="18" >
+      <p>There are plenty of luxuries that libraries like GLFW, SDL and others afford you that Nayland just doesn't handle on its own.</p>
+      <p>• Allocating memory buffers for CPU rendering and sharing them with the compositor (a massive pain!)</p>
+      <p>• Initializing an OpenGL ES context and passing it to you for rendering</p>
+      <p>• Handling input events in a standardized way</p>
+      </section>
+      <section data-nimib-slide-number="19" >
+      <h2 class="r-fit-text"> <p>Hello, Surfer!</p> </h2>
+      <p>Surfer is a high-level, minimal, yet heavily opinionated windowing library written in Nim. It was built from the ground up with Wayland in mind.</p>
+      </section>
+      <section data-nimib-slide-number="20" >
+      <p>Surfer's primary design goals are:</p>
+      <p>• Do one thing, and do it decently: that being windowing on Wayland.</p>
+      <p>• Don't own the program's event loop, neither make any assumptions about it.</p>
+      </section>
+      <section data-nimib-slide-number="21" >
+      <div>
+      <div>
+      <figure>
+<img src="assets/surfer1.jpg" alt="">
+<figcaption></figcaption>
+</figure>
+      </div>
+      </div>
+      <p>Here's a basic EGL program written with Surfer.</p>
+      </section>
+      <section data-nimib-slide-number="22" >
+      <h2 class="r-fit-text"> <p>What can it do so far?</p> </h2>
+      <p>• CPU rendering. Plug in Pixie, Cairo, or any CPU renderer into it!</p>
+      <p>• Handling keyboard events. Surfer also maintains an internal timer to handle repeat events that respect the compositor's repeat rate hint, so that your program behaves identically to any other well-written client.</p>
+      </section>
+      <section data-nimib-slide-number="23" >
+      <p>• OpenGL ES rendering. Surfer initializes and hands you over a fully initialized GLES context, as one would expect.</p>
+      <p>• Client-side Decoration &amp; Server-side Decoration</p>
+      <p>• Cursor shaping support</p>
+      <p>• Tearing control for low-latency rendering</p>
+      <p>• Layer Shell support. I'll elaborate more on this now!</p>
+      </section>
+      <section data-nimib-slide-number="24" >
+      <h2 class="r-fit-text"> <p>Creating desktop widgets with Surfer</p> </h2>
+      <p>Surfer also allows one to utilize the wlr-layer-shell protocol to create desktop widgets on both desktop environments like KDE Plasma, as well as compositors like Sway, Hyprland, Niri, etc.</p>
+      </section>
+      <section data-nimib-slide-number="25" >
+      <div>
+      <div>
+      <figure>
+<img src="assets/layershell.jpg" alt="">
+<figcaption></figcaption>
+</figure>
+      </div>
+      </div>
+      </section>
+      <section data-nimib-slide-number="26" >
+      <h2 class="r-fit-text"> <p>ybus</p> </h2>
+      <p>A pure-Nim D-Bus client</p>
+      </section>
+      <section data-nimib-slide-number="27" >
+      <p>ybus is an implementation of the D-Bus wire protocol and also provides helpers for SASL authentication and a synchronous UNIX sockets-based client. It also features a tool to generate Nim bindings via interface introspection.</p>
+      <p>It also implements D-Bus variant parsing.</p>
+      </section>
+      <section data-nimib-slide-number="28" >
+      <p>The core of ybus, i.e the wire protocol parser and emitter is written in pure Nim.</p>
+      <p>All side effects are kept in &quot;isolation&quot; in the client layers.</p>
+      </section>
+      <section data-nimib-slide-number="29" >
+      <div>
+      <div>
+      <figure>
+<img src="assets/ybus1.jpg" alt="">
+<figcaption></figcaption>
+</figure>
+      </div>
+      </div>
+      </section>
+      <section data-nimib-slide-number="30" >
+      <h2 class="r-fit-text"> <p>bindgen</p> </h2>
+      <p>bindgen is a tool to generate high-level Nim bindings using ybus.</p>
+      <p>A nice feature of it is that it can use service introspection on live services (if supported) to pull their protocol XML directly via a method call.</p>
+      </section>
+      <section data-nimib-slide-number="31" >
+      <div>
+      <div>
+      <figure>
+<img src="assets/ybus-bindgen.jpg" alt="">
+<figcaption></figcaption>
+</figure>
+      </div>
+      </div>
+      </section>
+      <section data-nimib-slide-number="32" >
+      <p>A fair warning though, ybus is still an immature project. It works, but it still needs a lot of improvement. All contributions are welcome!</p>
+      </section>
+      <section data-nimib-slide-number="33" >
+      <h2 class="r-fit-text"> <p>Are these actually usable?</p> </h2>
+      <p>Well, yes...</p>
+      </section>
+      <section data-nimib-slide-number="34" >
+      <h2 class="r-fit-text"> <p>nitty</p> </h2>
+      <p>Nitty is a GPU-accelerated terminal emulator written in Nim. It uses libvterm and Surfer.</p>
+      </section>
+      <section data-nimib-slide-number="35" >
+      <p>It started off as a CPU-rendered terminal using Pixie, but quickly outgrew that due to its limitations. It now uses NanoVG for all rendering.</p>
+      <p>It has TOML configuration, can run basically every terminal program fine, and is fast and light-ish.</p>
+      </section>
+      <section data-nimib-slide-number="36" >
+      <p>All of the slides you've seen with Nim code samples are actually of Neovim, rendered by Nitty!</p>
+      <p>Surfer and Nayland originally started as the windowing layer for Nitty, but were eventually both ripped out and placed into two separate packages. Nitty's need to read from pseudoterminal file descriptors is partially what lead to Surfer's design of not owning the event loop!</p>
+      </section>
+      <section data-nimib-slide-number="37" >
+      <p>Nowadays, Nitty also uses ybus for its notifications API.</p>
+      <p>It also uses Surfer's layer-shell interface to allow users to embed it as a desktop widget. For instance, you can use it to run cmatrix as your wallpaper.</p>
+      </section>
+      <section data-nimib-slide-number="38" >
+      <div>
+      <div>
+      <figure>
+<img src="assets/nitty-hackerman.jpg" alt="">
+<figcaption></figcaption>
+</figure>
+      </div>
+      </div>
+      </section>
+      <section data-nimib-slide-number="39" >
+      <h2 class="r-fit-text"> <p>Thank you!</p> </h2>
+      <p>I would've loved to talk about more stuff I've been working on, but I'm afraid it would be too off-topic for my general presentation here. With the Surfer and Nayland libraries, I hope we can attract more programmers to write Nim. Maybe, one day, we can present a viable alternative to Rust/C++ to them for Wayland. :^)</p>
+      <p>Adios!</p>
+      </section>
+      </section>
+    </div>
+  </div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/reveal.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/plugin/highlight/highlight.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/plugin/notes/notes.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script>
+    Reveal.initialize({
+      plugins: [ 
+        RevealHighlight,
+        RevealNotes,
+      ],
+    });
+  </script>
+  </body>
+</html>
